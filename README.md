@@ -36,7 +36,7 @@ Real-time patient vitals monitoring built with **Flask + PostgreSQL + Apache Kaf
 ```bash
 # 1 — Clone / copy project
 git clone <repo>
-cd patient-monitor
+cd patient-monitoring-system
 
 # 2 — Start everything
 docker compose up --build
