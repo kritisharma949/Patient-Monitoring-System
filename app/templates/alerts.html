@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Alerts{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h2>All Alerts</h2>
+  <button class="btn-ghost" onclick="acknowledgeAll()">Acknowledge All</button>
+</div>
+
+<div class="alerts-full" id="alerts-full">
+  {% for a in alerts %}
+  <div class="alert-item alert-row severity-{{ a.severity }} {% if a.acknowledged %}acked{% endif %}" id="alert-{{ a.id }}">
+    <div class="alert-patient">
+      <a href="{{ url_for('main.patient_detail', patient_id=a.patient_id) }}" class="patient-link">{{ a.patient.name }}</a>
+      <span class="mono sub">Bed {{ a.patient.bed_number }}</span>
+    </div>
+    <div class="alert-body">
+      <span class="alert-type mono">{{ a.alert_type }}</span>
+      <span class="severity-tag">{{ a.severity }}</span>
+      <p>{{ a.message }}</p>
+    </div>
+    <div class="alert-actions">
+      <span class="mono sub">{{ a.created_at.strftime('%Y-%m-%d %H:%M') if a.created_at else '' }}</span>
+      {% if not a.acknowledged %}
+      <button class="btn-ack" onclick="acknowledge({{ a.id }})">Acknowledge</button>
+      {% else %}
+      <span class="acked-label">Acked</span>
+      {% endif %}
+    </div>
+  </div>
+  {% else %}
+  <p class="no-data mono">No alerts to display.</p>
+  {% endfor %}
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+socket.on("new_alert", data => {
+  const container = document.getElementById("alerts-full");
+  const div = document.createElement("div");
+  div.className = `alert-item alert-row severity-${data.severity}`;
+  div.id = `alert-${data.alert_id}`;
+  div.innerHTML = `
+    <div class="alert-patient"><span class="patient-link">Patient #${data.patient_id}</span></div>
+    <div class="alert-body"><span class="alert-type mono">${data.alert_type}</span><span class="severity-tag">${data.severity}</span><p>${data.message}</p></div>
+    <div class="alert-actions"><span class="mono sub">${new Date().toLocaleTimeString()}</span><button class="btn-ack" onclick="acknowledge(${data.alert_id})">Acknowledge</button></div>`;
+  container.prepend(div);
+});
+
+async function acknowledge(id) {
+  await fetch(`/api/alerts/${id}/acknowledge`, { method: "POST" });
+  const el = document.getElementById(`alert-${id}`);
+  if (el) el.classList.add("acked");
+  const btn = el?.querySelector(".btn-ack");
+  if (btn) btn.outerHTML = '<span class="acked-label">Acked</span>';
+}
+
+async function acknowledgeAll() {
+  const btns = document.querySelectorAll(".btn-ack");
+  for (const btn of btns) {
+    const id = btn.getAttribute("onclick").match(/\d+/)[0];
+    await acknowledge(id);
+  }
+}
+</script>
+{% endblock %}

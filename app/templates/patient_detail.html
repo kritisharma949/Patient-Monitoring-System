@@ -1,0 +1,181 @@
+{% extends "base.html" %} {% block title %}{{ patient.name }}{% endblock %} {%
+block content %}
+<div class="page-header">
+  <div>
+    <a href="{{ url_for('main.dashboard') }}" class="back-link mono"
+      >← Dashboard</a
+    >
+    <h2>{{ patient.name }}</h2>
+    <p class="subtext mono">
+      Bed {{ patient.bed_number }} · {{ patient.ward }} · Age {{ patient.age }}
+    </p>
+  </div>
+  <span
+    class="condition-badge condition-{{ patient.condition }} condition-badge--lg"
+    id="patient-condition"
+  >
+    {{ patient.condition }}
+  </span>
+</div>
+
+<!-- Live Vitals Cards -->
+{% set v = patient.latest_vitals() %}
+<div class="vitals-detail-grid">
+  <div class="vital-detail-card">
+    <div class="vd-icon">♥</div>
+    <div class="vd-val mono" id="live-hr">
+      {{ v.heart_rate|int if v else '—' }}
+    </div>
+    <div class="vd-label">Heart Rate</div>
+    <div class="vd-unit">bpm</div>
+  </div>
+  <div class="vital-detail-card">
+    <div class="vd-icon">○</div>
+    <div class="vd-val mono" id="live-spo2">{{ v.spo2|int if v else '—' }}</div>
+    <div class="vd-label">SpO₂</div>
+    <div class="vd-unit">%</div>
+  </div>
+  <div class="vital-detail-card">
+    <div class="vd-icon">⊕</div>
+    <div class="vd-val mono" id="live-bp">
+      {% if v %}{{ v.systolic_bp }}/{{ v.diastolic_bp }}{% else %}—{% endif %}
+    </div>
+    <div class="vd-label">Blood Pressure</div>
+    <div class="vd-unit">mmHg</div>
+  </div>
+  <div class="vital-detail-card">
+    <div class="vd-icon">⊘</div>
+    <div class="vd-val mono" id="live-temp">
+      {{ v.temperature if v else '—' }}
+    </div>
+    <div class="vd-label">Temperature</div>
+    <div class="vd-unit">°C</div>
+  </div>
+  <div class="vital-detail-card">
+    <div class="vd-icon">~</div>
+    <div class="vd-val mono" id="live-rr">
+      {{ v.respiratory_rate if v else '—' }}
+    </div>
+    <div class="vd-label">Resp. Rate</div>
+    <div class="vd-unit">br/min</div>
+  </div>
+</div>
+
+<div class="detail-columns">
+  <!-- Vitals history table -->
+  <div class="detail-section">
+    <h3>Vitals History</h3>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>HR</th>
+            <th>SpO₂</th>
+            <th>BP</th>
+            <th>Temp</th>
+            <th>RR</th>
+          </tr>
+        </thead>
+        <tbody id="vitals-tbody">
+          {% for vv in recent_vitals %}
+          <tr>
+            <td class="mono">
+              {{ vv.recorded_at.strftime('%H:%M:%S') if vv.recorded_at else '—'
+              }}
+            </td>
+            <td class="mono">
+              {{ vv.heart_rate|int if vv.heart_rate else '—' }}
+            </td>
+            <td class="mono">{{ vv.spo2|int if vv.spo2 else '—' }}</td>
+            <td class="mono">{{ vv.systolic_bp }}/{{ vv.diastolic_bp }}</td>
+            <td class="mono">{{ vv.temperature }}</td>
+            <td class="mono">{{ vv.respiratory_rate }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Alerts panel -->
+  <div class="detail-section">
+    <h3>Alerts</h3>
+    <div class="alerts-list" id="patient-alerts">
+      {% for a in recent_alerts %}
+      <div
+        class="alert-item severity-{{ a.severity }} {% if a.acknowledged %}acked{% endif %}"
+        id="alert-{{ a.id }}"
+      >
+        <div class="alert-top">
+          <span class="alert-type mono">{{ a.alert_type }}</span>
+          <span class="severity-tag">{{ a.severity }}</span>
+        </div>
+        <p class="alert-msg">{{ a.message }}</p>
+        <div class="alert-foot">
+          <span class="mono"
+            >{{ a.created_at.strftime('%H:%M:%S') if a.created_at else ''
+            }}</span
+          >
+          {% if not a.acknowledged %}
+          <button class="btn-ack" onclick="acknowledge({{ a.id }})">
+            Acknowledge
+          </button>
+          {% else %}
+          <span class="acked-label">Acknowledged</span>
+          {% endif %}
+        </div>
+      </div>
+      {% else %}
+      <p class="no-data mono">No alerts</p>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+{% endblock %} {% block scripts %}
+<script>
+  const THIS_PATIENT = {{ patient.id }};
+
+  socket.on("vitals_update", data => {
+    if (data.patient_id !== THIS_PATIENT) return;
+    document.getElementById("live-hr").textContent    = Math.round(data.heart_rate);
+    document.getElementById("live-spo2").textContent  = Math.round(data.spo2);
+    document.getElementById("live-bp").textContent    = `${data.systolic_bp}/${data.diastolic_bp}`;
+    document.getElementById("live-temp").textContent  = data.temperature;
+    document.getElementById("live-rr").textContent    = data.respiratory_rate;
+
+    const cond = document.getElementById("patient-condition");
+    if (cond) { cond.className = `condition-badge condition-${data.condition} condition-badge--lg`; cond.textContent = data.condition; }
+
+    // Prepend to table
+    const tbody = document.getElementById("vitals-tbody");
+    const row = document.createElement("tr");
+    const t = new Date().toLocaleTimeString();
+    row.innerHTML = `<td class="mono">${t}</td><td class="mono">${Math.round(data.heart_rate)}</td><td class="mono">${Math.round(data.spo2)}</td><td class="mono">${data.systolic_bp}/${data.diastolic_bp}</td><td class="mono">${data.temperature}</td><td class="mono">${data.respiratory_rate}</td>`;
+    tbody.prepend(row);
+    if (tbody.children.length > 50) tbody.lastChild.remove();
+  });
+
+  socket.on("new_alert", data => {
+    if (data.patient_id !== THIS_PATIENT) return;
+    const list = document.getElementById("patient-alerts");
+    const div = document.createElement("div");
+    div.className = `alert-item severity-${data.severity}`;
+    div.id = `alert-${data.alert_id}`;
+    div.innerHTML = `
+      <div class="alert-top"><span class="alert-type mono">${data.alert_type}</span><span class="severity-tag">${data.severity}</span></div>
+      <p class="alert-msg">${data.message}</p>
+      <div class="alert-foot"><span class="mono">${new Date().toLocaleTimeString()}</span><button class="btn-ack" onclick="acknowledge(${data.alert_id})">Acknowledge</button></div>`;
+    list.prepend(div);
+  });
+
+  async function acknowledge(id) {
+    await fetch(`/api/alerts/${id}/acknowledge`, { method: "POST" });
+    const el = document.getElementById(`alert-${id}`);
+    if (el) el.classList.add("acked");
+    const btn = el?.querySelector(".btn-ack");
+    if (btn) { btn.outerHTML = '<span class="acked-label">Acknowledged</span>'; }
+  }
+</script>
+{% endblock %}

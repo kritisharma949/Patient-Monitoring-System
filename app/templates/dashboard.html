@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+
+<div class="page-header">
+  <div>
+    <h2>Ward Overview</h2>
+    <p class="subtext mono" id="last-updated">Connecting…</p>
+  </div>
+  <div style="display:flex; align-items:center; gap:16px;">
+    <div class="live-indicator">
+      <span class="pulse-dot" id="live-dot"></span>
+      <span class="mono" id="live-status" style="font-size:12px; color:var(--text-dim)">Connecting</span>
+    </div>
+    <button class="btn-primary" onclick="openAddPatient()">+ Add Patient</button>
+  </div>
+</div>
+
+<!-- Stats bar -->
+<div class="stats-bar">
+  <div class="stat-card">
+    <span class="stat-num" id="stat-total">{{ patients|length }}</span>
+    <span class="stat-label">Total Patients</span>
+  </div>
+  <div class="stat-card stat-card--critical">
+    <span class="stat-num" id="stat-critical">{{ patients|selectattr('condition','equalto','critical')|list|length }}</span>
+    <span class="stat-label">Critical</span>
+  </div>
+  <div class="stat-card stat-card--warning">
+    <span class="stat-num" id="stat-warning">{{ patients|selectattr('condition','equalto','warning')|list|length }}</span>
+    <span class="stat-label">Warning</span>
+  </div>
+  <div class="stat-card stat-card--stable">
+    <span class="stat-num" id="stat-stable">{{ patients|selectattr('condition','equalto','stable')|list|length }}</span>
+    <span class="stat-label">Stable</span>
+  </div>
+</div>
+
+<!-- Patient grid -->
+<div class="patient-grid" id="patient-grid">
+  {% for p in patients %}
+  <a href="{{ url_for('main.patient_detail', patient_id=p.id) }}"
+     class="patient-card condition-{{ p.condition }}"
+     id="card-{{ p.id }}">
+    <div class="card-header">
+      <span class="patient-name">{{ p.name }}</span>
+      <span class="condition-badge condition-{{ p.condition }}">{{ p.condition }}</span>
+    </div>
+    <div class="card-meta mono">
+      Bed {{ p.bed_number }} · {{ p.ward }} · Age {{ p.age }}
+    </div>
+    {% if p.latest_vitals() %}
+    {% set v = p.latest_vitals() %}
+    <div class="vitals-row">
+      <div class="vital">
+        <span class="vital-val" id="hr-{{ p.id }}">{{ v.heart_rate|int }}</span>
+        <span class="vital-unit">BPM</span>
+      </div>
+      <div class="vital">
+        <span class="vital-val" id="spo2-{{ p.id }}">{{ v.spo2|int }}</span>
+        <span class="vital-unit">SpO₂%</span>
+      </div>
+      <div class="vital">
+        <span class="vital-val" id="bp-{{ p.id }}">{{ v.systolic_bp }}/{{ v.diastolic_bp }}</span>
+        <span class="vital-unit">mmHg</span>
+      </div>
+      <div class="vital">
+        <span class="vital-val" id="temp-{{ p.id }}">{{ v.temperature }}</span>
+        <span class="vital-unit">°C</span>
+      </div>
+    </div>
+    {% else %}
+    <div class="no-vitals mono">Awaiting readings…</div>
+    {% endif %}
+  </a>
+  {% endfor %}
+</div>
+
+<!-- Live Terminal Feed -->
+<div class="feed-section">
+  <div class="feed-header">
+    <span class="feed-title mono">Live Feed</span>
+    <button class="btn-ghost" style="font-size:11px; padding:3px 10px;"
+            onclick="document.getElementById('live-feed').innerHTML=''">Clear</button>
+  </div>
+  <div class="live-feed" id="live-feed">
+    <div class="feed-empty mono">Waiting for sensor data…</div>
+  </div>
+</div>
+
+<!-- Add Patient Modal -->
+<div id="modal-overlay" class="modal-overlay hidden">
+  <div class="modal">
+    <h3>Add Patient</h3>
+    <div class="field-row">
+      <div class="field"><label>Name</label><input name="name" id="p-name" required /></div>
+      <div class="field"><label>Age</label><input name="age" id="p-age" type="number" min="0" max="130" required /></div>
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label>Ward</label>
+        <select id="p-ward">
+          <option>ICU</option><option>Cardiology</option><option>General</option>
+          <option>Neurology</option><option>Oncology</option><option>Pediatrics</option>
+        </select>
+      </div>
+      <div class="field"><label>Bed Number</label><input id="p-bed" required /></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn-primary" onclick="addPatient()">Add Patient</button>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+function openAddPatient() {
+  document.getElementById("modal-overlay").classList.remove("hidden");
+}
+function closeModal() {
+  document.getElementById("modal-overlay").classList.add("hidden");
+}
+
+async function addPatient() {
+  const body = {
+    name:       document.getElementById("p-name").value,
+    age:        document.getElementById("p-age").value,
+    ward:       document.getElementById("p-ward").value,
+    bed_number: document.getElementById("p-bed").value,
+  };
+  const res = await fetch("/api/patients", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (res.ok) { closeModal(); location.reload(); }
+}
+</script>
+{% endblock %}
